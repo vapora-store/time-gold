@@ -324,6 +324,17 @@ table.cmp img{width:90px;height:90px;object-fit:cover;border-radius:8px}
 .abtn{border:1px solid var(--line);background:var(--card2);color:var(--ink);border-radius:8px;padding:10px 14px;min-height:42px;font-size:.9rem}
 .abtn.danger{border-color:var(--red);color:var(--red)}
 .abtn.gold{background:var(--gold);color:#171204;border-color:var(--gold);font-weight:600}
+.admin-stats{display:flex;gap:8px 18px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:.92rem;color:var(--muted)}
+.admin-stats b{color:var(--gold);font-family:"Marcellus",serif;font-size:1.05rem}
+.admin-item-head{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.admin-thumb{width:56px;height:56px;border-radius:10px;object-fit:cover;border:1px solid var(--line);flex:none}
+.admin-item-head h4{margin:0}
+.admin-vars{border-top:1px dashed var(--line);margin-top:12px}
+.admin-var{display:flex;align-items:center;gap:10px;background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:8px;flex-wrap:wrap}
+.admin-var img{width:44px;height:44px;border-radius:8px;object-fit:cover;flex:none}
+.admin-var.is-out{opacity:.6}
+.admin-var-name{flex:1;min-width:110px;font-size:.92rem}
+.admin-var-name em{color:var(--red);font-style:normal;font-size:.8rem;font-weight:600}
 
 .toast{position:fixed;left:50%;transform:translateX(-50%) translateY(20px);bottom:96px;background:#171204;color:var(--gold2);border:1px solid var(--gold);padding:12px 20px;border-radius:12px;z-index:120;opacity:0;pointer-events:none;transition:all .25s ease;font-size:.95rem;max-width:92vw;text-align:center}
 .toast.show{opacity:1;transform:translateX(-50%)}
@@ -712,9 +723,9 @@ window.TIMEGOLD_SUPABASE = { url: 'https://apwidkbluoldvsrcpgco.supabase.co', an
      paused Supabase project must NEVER break the storefront.
    * The anon key is public by design. Real protection is RLS +
      the server-side session token (timegold_admin_login).
-   * Built-in product photos ALWAYS win for built-in products:
-     server docs never replace img / gallery / optImgs / groupImg.
-     Only panel-ADDED products take their photo from the server.
+   * A photo set from the owner panel (doc.img) wins over the
+     built-in photo for EVERY product, the 9 demo watches included.
+     When no panel photo is set, the built-in photo is used.
    * Checkout must never wait on the server: placeOrder runs with
      a 6s timeout and WhatsApp opens either way.
    * WhatsApp number is EMPTY for now (owner has not confirmed
@@ -826,7 +837,7 @@ window.TIMEGOLD_SUPABASE = { url: 'https://apwidkbluoldvsrcpgco.supabase.co', an
   /* ---------------- catalog merge ----------------
      Server rows overlay the built-in PRODUCTS array:
      - known id: server price/stock/badge/hidden/options/desc win;
-       photos (img/gallery/optImgs/groupImg/alt) ALWAYS stay built-in.
+       a panel-set photo (doc.img) also wins over the built-in photo.
      - unknown id: a panel-added product; used as-is (photo from doc.img).
      - built-in id missing from a SUCCESSFUL server fetch: deleted
        in the panel -> dropped. (Never prune on a failed fetch.) */
@@ -857,6 +868,10 @@ window.TIMEGOLD_SUPABASE = { url: 'https://apwidkbluoldvsrcpgco.supabase.co', an
         if (doc.specs) b.specs = doc.specs;
         if (doc.tags) b.tags = doc.tags;
         if (doc.optLabel) b.optLabel = doc.optLabel;
+        if (doc.img) b.img = doc.img;
+        if (doc.gallery) b.gallery = doc.gallery;
+        if (doc.optImgs) b.optImgs = doc.optImgs;
+        if (doc.groupImg) b.groupImg = doc.groupImg;
       } else {
         out.push({
           id: row.id, name: row.name, pmin: row.pmin, pmax: row.pmax,
@@ -1107,6 +1122,13 @@ function renderGrid(){
 }
 function updateWow(){
   var p = findProduct("imperial-gold"); if (!p) return;
+  var wowSpin = document.getElementById("wowSpin");
+  if (wowSpin && p.img){
+    var bgImg = wowSpin.querySelector(".spin-bg img");
+    if (bgImg && bgImg.getAttribute("src") !== p.img) bgImg.src = p.img;
+    var mainImg = wowSpin.querySelector("img.spinimg");
+    if (mainImg && mainImg.getAttribute("src") !== p.img){ mainImg.src = p.img; mainImg.alt = p.alt || p.name; }
+  }
   var pr = document.getElementById("wowPrice"); if (pr) pr.textContent = fmtP(p.price);
   var wa = document.getElementById("wowWas"); if (wa){ wa.textContent = (p.price != null && p.was > p.price) ? fmt(p.was) : ""; wa.style.display = (p.price != null && p.was > p.price) ? "" : "none"; }
   var sv = document.getElementById("wowSave"); if (sv){ var d = discount(p); sv.textContent = d ? "SAVE " + d + "%" : ""; sv.style.display = d ? "" : "none"; }
@@ -1437,8 +1459,9 @@ function specMapOf(doc){
   return map;
 }
 /* Server rows overlay the built-in catalog: server price / stock /
-   badge / hidden / description win; built-in photos ALWAYS win for
-   built-in products. A built-in missing from a successful fetch was
+   badge / hidden / description win, and a photo set from the panel
+   (doc.img) wins over the built-in photo for every product, demo
+   watches included. A built-in missing from a successful fetch was
    deleted in the panel and is dropped. Panel-added products are
    used as-is (photo from the server doc). */
 function mergeStorefront(data){
@@ -1475,6 +1498,7 @@ function mergeStorefront(data){
     if (sm.strap) c.strap = sm.strap;
     if (typeof doc.rating === "number") c.rating = doc.rating;
     if (typeof doc.reviewsCount === "number") c.reviews = doc.reviewsCount;
+    if (typeof doc.img === "string" && doc.img) c.img = doc.img;
     out.push(c);
   });
   added.forEach(function(row){
@@ -1573,7 +1597,10 @@ var adminTab = "products";
 var adminCatalog = null, adminOrders = null, adminSettingsState = null;
 var adminErr = "";
 var adminConfirmDelete = "";
+var adminConfirmVarDel = "";
+var adminResetArm = false;
 var npPhotoData = "";
+var editPhotoData = {}; /* server row id -> resized photo data URL waiting for Save */
 var ORDER_STATUSES = ["new","confirmed","preparing","delivered","cancelled"];
 
 function adminBody(){ return document.getElementById("adminBody"); }
@@ -1671,34 +1698,142 @@ function renderAdminPanel(){
   if (adminTab === "reviews") loadAdminReviews();
   var npPhoto = document.getElementById("np-photo");
   if (npPhoto) npPhoto.addEventListener("change", function(){ onNpPhoto(npPhoto.files && npPhoto.files[0]); });
+  var npPick = document.getElementById("np-pick");
+  if (npPick) npPick.addEventListener("change", function(){ onNpPick(npPick.value); });
+  document.querySelectorAll("[data-ep-photo]").forEach(function(inp){
+    inp.addEventListener("change", function(){ onEditPhoto(inp.getAttribute("data-ep-photo"), inp.files && inp.files[0]); });
+  });
+}
+function adminStatsHtml(){
+  var rows = adminCatalog || [];
+  var out = 0, hid = 0;
+  rows.forEach(function(r){ if (r.stock === "out") out++; if (r.hidden) hid++; });
+  var wa = (adminSettingsState && adminSettingsState.whatsapp) || serverSettings.whatsapp || "";
+  return '<div class="admin-stats"><span><b>' + rows.length + '</b> products</span>' +
+    '<span><b>' + out + '</b> sold out</span>' +
+    '<span><b>' + hid + '</b> hidden</span>' +
+    '<span>WhatsApp orders: <b>' + (wa ? esc(wa) : "Not set yet") + '</b></span></div>';
+}
+function adminAnalyticsHtml(){
+  return '<h3 style="margin:22px 0 6px">Website Analytics</h3>' +
+    '<p style="color:var(--muted);margin:0 0 10px">See how many people visit your store.</p>' +
+    '<a class="abtn gold" href="https://analytics.google.com/" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">Open Google Analytics</a>' +
+    '<p style="color:var(--muted);font-size:.88rem;margin:8px 0 0">Data can take up to 48 hours to appear after the site goes live with tracking.</p>';
+}
+/* Per-variant stock management (same as VAPORA's adminVariantsHtml):
+   for any product with options, one row per option with its own photo,
+   a Mark out of stock / Back in stock toggle and Delete. Products
+   without options render nothing here. */
+function rowOptions(row){
+  return (row.options || []).map(function(o){
+    return typeof o === "string" ? {name:o, out:false} : {name:o.name, out:!!o.out};
+  }).filter(function(o){ return o.name; });
+}
+function adminVariantsHtml(row){
+  var opts = rowOptions(row);
+  if (!opts.length) return "";
+  var doc = row.doc || {};
+  var label = doc.optLabel || "Option";
+  var baseProd = null;
+  BASE_PRODUCTS.forEach(function(bp){ if (toServerId(bp.id) === row.id || bp.id === row.id) baseProd = bp; });
+  var pimg = (typeof doc.img === "string" && doc.img) ? doc.img : (baseProd ? baseProd.img : "");
+  var rows = opts.map(function(o, i){
+    var img = (doc.optImgs && doc.optImgs[i]) ? doc.optImgs[i] : pimg;
+    return '<div class="admin-var' + (o.out ? " is-out" : "") + '">' +
+      (img ? '<img src="' + esc(img) + '" alt="" />' : "") +
+      '<span class="admin-var-name">' + esc(o.name) + (o.out ? ' <em>Sold out</em>' : "") + '</span>' +
+      '<button type="button" class="abtn" data-voos="' + esc(row.id) + '" data-vname="' + esc(o.name) + '">' + (o.out ? "Back in stock" : "Mark out of stock") + '</button>' +
+      '<button type="button" class="abtn danger" data-vdel="' + esc(row.id) + '" data-vname="' + esc(o.name) + '">' + (adminConfirmVarDel === row.id + "|" + o.name ? "Tap again to delete" : "Delete") + '</button></div>';
+  }).join("");
+  return '<div class="admin-vars"><p style="color:var(--muted);font-size:.88rem;margin:12px 0 0"><b style="color:var(--ink)">' + esc(label) + "s — " + opts.length + '</b> · each ' + esc(String(label).toLowerCase()) + ' can be marked out of stock or deleted on its own</p>' + rows + '</div>';
+}
+function findCatalogRow(id){
+  var row = null;
+  (adminCatalog || []).forEach(function(r){ if (r.id === id) row = r; });
+  return row;
+}
+function adminVariantToggle(id, name){
+  adminErr = "";
+  var row = findCatalogRow(id); if (!row) return;
+  var nowOut = null;
+  var opts = rowOptions(row).map(function(o){
+    if (o.name === name){ nowOut = !o.out; return {name:o.name, out:nowOut}; }
+    return o;
+  });
+  if (nowOut === null) return;
+  TimeGoldServer.adminUpdateProduct(id, {options: opts}).then(function(updated){
+    if (!updated){ adminErr = "Could not update that option — the server did not confirm the change."; renderAdminPanel(); return; }
+    TimeGoldServer.adminGetCatalog().then(function(rows){
+      adminCatalog = rows || adminCatalog;
+      var back = findCatalogRow(id);
+      var backOpt = null;
+      if (back) rowOptions(back).forEach(function(o){ if (o.name === name) backOpt = o; });
+      if (!backOpt || backOpt.out !== nowOut){ adminErr = "The server answered but the option change did not read back. Please check and try again."; renderAdminPanel(); return; }
+      renderAdminPanel(); refreshStorefront();
+      toast(nowOut ? (name + " marked out of stock") : (name + " is back in stock"));
+    });
+  });
+}
+function adminVariantDelete(id, name){
+  if (adminConfirmVarDel !== id + "|" + name){ adminConfirmVarDel = id + "|" + name; renderAdminPanel(); return; }
+  adminConfirmVarDel = ""; adminErr = "";
+  var row = findCatalogRow(id); if (!row) return;
+  var doc = row.doc || {};
+  var opts = rowOptions(row);
+  var idx = -1;
+  opts.forEach(function(o, i){ if (o.name === name) idx = i; });
+  if (idx < 0) return;
+  opts.splice(idx, 1);
+  var patch = {options: opts};
+  if (Array.isArray(doc.optImgs) && doc.optImgs.length > idx){
+    var newImgs = doc.optImgs.slice(); newImgs.splice(idx, 1);
+    patch.optImgs = newImgs;
+  }
+  TimeGoldServer.adminUpdateProduct(id, patch).then(function(updated){
+    if (!updated){ adminErr = "Could not delete that option — the server did not confirm the change."; renderAdminPanel(); return; }
+    TimeGoldServer.adminGetCatalog().then(function(rows){
+      adminCatalog = rows || adminCatalog;
+      renderAdminPanel(); refreshStorefront();
+      toast("Deleted " + name);
+    });
+  });
 }
 function adminProductsHtml(){
   if (!adminCatalog) return '<p style="color:var(--muted)">Loading products…</p>';
-  var html = '<p style="color:var(--muted);margin-top:0">Edits save on the server and go live for every customer right away. Every save is read back from the server before it is confirmed here.</p><div class="admin-list">';
+  var html = adminStatsHtml() + adminAnalyticsHtml() + '<p style="color:var(--muted);margin-top:22px">Edits save on the server and go live for every customer right away. Every save is read back from the server before it is confirmed here.</p><div class="admin-list">';
   html += adminCatalog.map(function(row){
     var doc = row.doc || {};
     var count = (typeof doc.stockCount === "number") ? doc.stockCount : "";
     var state = row.stock === "out" ? "out" : (row.stock === "low" ? "low" : "in");
-    return '<div class="admin-item"><h4>' + esc(row.name) + (row.hidden ? ' <span style="color:var(--faint)">(hidden)</span>' : "") + '</h4>' +
+    var baseProd = null;
+    BASE_PRODUCTS.forEach(function(bp){ if (toServerId(bp.id) === row.id || bp.id === row.id) baseProd = bp; });
+    var curImg = (typeof doc.img === "string" && doc.img) ? doc.img : (baseProd ? baseProd.img : "");
+    var showImg = editPhotoData[row.id] || curImg;
+    var previewHtml = showImg ? '<img src="' + esc(showImg) + '" alt="Photo preview for ' + esc(row.name) + '" style="max-width:140px;border-radius:10px;margin-top:10px" />' + (editPhotoData[row.id] ? '<p style="color:var(--gold);font-size:.88rem;margin:6px 0 0">New photo ready — tap Save to make it live on the store.</p>' : '<p style="color:var(--muted);font-size:.88rem;margin:6px 0 0">Current photo — upload a new one to replace it.</p>') : "";
+    return '<div class="admin-item"><div class="admin-item-head">' + (showImg ? '<img class="admin-thumb" src="' + esc(showImg) + '" alt="" />' : "") + '<h4>' + esc(row.name) + (row.hidden ? ' <span style="color:var(--faint)">(hidden)</span>' : "") + '</h4></div>' +
     '<div class="admin-grid">' +
     '<label>Sale price (Rs)<input type="number" min="0" data-af2="' + esc(row.id) + '|pmin" value="' + (row.pmin == null ? "" : row.pmin) + '" /></label>' +
     '<label>Was price (Rs)<input type="number" min="0" data-af2="' + esc(row.id) + '|pmax" value="' + (row.pmax == null ? "" : row.pmax) + '" /></label>' +
     '<label>Badge<input data-af2="' + esc(row.id) + '|badge" value="' + esc(row.badge || "") + '" placeholder="SALE / NEW / BESTSELLER" /></label>' +
     '<label>Stock state<select data-af2="' + esc(row.id) + '|stock"><option value="in"' + (state==="in" ? " selected" : "") + '>In stock</option><option value="low"' + (state==="low" ? " selected" : "") + '>Low stock</option><option value="out"' + (state==="out" ? " selected" : "") + '>Out of stock</option></select></label>' +
-    '<label>Pieces in stock<input type="number" min="0" data-af2="' + esc(row.id) + '|stockCount" value="' + count + '" placeholder="—" /></label></div>' +
+    '<label>Pieces in stock<input type="number" min="0" data-af2="' + esc(row.id) + '|stockCount" value="' + count + '" placeholder="—" /></label>' +
+    '<label>Photo — upload from gallery<input type="file" accept="image/*" data-ep-photo="' + esc(row.id) + '" /></label></div>' +
+    '<div id="ep-preview-' + esc(row.id) + '">' + previewHtml + '</div>' +
+    '<p id="ep-msg-' + esc(row.id) + '" style="color:var(--red);margin:8px 0 0"></p>' +
     '<div class="admin-actions"><button class="abtn gold" data-aprod-save="' + esc(row.id) + '">Save</button>' +
     '<button class="abtn" data-aprod-hide="' + esc(row.id) + '">' + (row.hidden ? "Unhide" : "Hide") + '</button>' +
-    '<button class="abtn danger" data-aprod-del="' + esc(row.id) + '">' + (adminConfirmDelete === row.id ? "Tap again to confirm delete" : "Delete") + "</button></div></div>";
+    '<button class="abtn danger" data-aprod-del="' + esc(row.id) + '">' + (adminConfirmDelete === row.id ? "Tap again to confirm delete" : "Delete") + "</button></div>" + adminVariantsHtml(row) + "</div>";
   }).join("");
   html += '</div><h3 style="margin:26px 0 10px">Publish a New Product</h3><div class="admin-item"><div class="admin-grid">' +
     '<label>Name<input id="np-name" placeholder="e.g. Regal Chrono Steel" /></label>' +
     '<label>Category<select id="np-cat"><option>Luxury</option><option>Chronograph</option><option>Automatic</option><option>Classic</option><option>Diver</option><option>Smart</option><option>Women\'s</option></select></label>' +
-    '<label>Price (Rs)<input id="np-price" type="number" min="0" placeholder="19999" /></label>' +
+    '<label>Price (Rs) — leave blank = Price on WhatsApp<input id="np-price" type="number" min="0" placeholder="19999" /></label>' +
     '<label>Was price (Rs)<input id="np-was" type="number" min="0" placeholder="25999" /></label>' +
     '<label>Stock state<select id="np-stockstate"><option value="in">In stock</option><option value="low">Low stock</option><option value="out">Out of stock</option></select></label>' +
     '<label>Pieces in stock<input id="np-count" type="number" min="0" placeholder="10" /></label>' +
     '<label>Badge<input id="np-badge" placeholder="NEW / SALE / BESTSELLER" /></label>' +
-    '<label>Photo — upload (resized before saving)<input id="np-photo" type="file" accept="image/*" /></label>' +
+    '<label>Photo — pick one already in the store<select id="np-pick"><option value="">— Choose a built-in photo —</option>' + BASE_PRODUCTS.map(function(bp){ return '<option value="' + esc(bp.img) + '">' + esc(bp.name) + "</option>"; }).join("") + '</select></label>' +
+    '<label>Photo — or upload from gallery (resized before saving)<input id="np-photo" type="file" accept="image/*" /></label>' +
     '<label style="grid-column:1/-1">Specs line<input id="np-specs" placeholder="42mm · Quartz · Sapphire glass · 5ATM" /></label>' +
     '<label style="grid-column:1/-1">Description<input id="np-desc" placeholder="What makes this watch special?" /></label></div>' +
     '<div id="np-preview"></div><p id="np-msg" style="color:var(--red);margin:8px 0 0"></p>' +
@@ -1740,7 +1875,11 @@ function adminSettingsHtml(){
     '<label>Current password<input id="set2-cur" type="password" autocomplete="current-password" /></label>' +
     '<label>New password (min 8 characters)<input id="set2-new" type="password" autocomplete="new-password" /></label></div>' +
     '<p id="set2-pwmsg" style="color:var(--red);margin:8px 0 0"></p>' +
-    '<div class="admin-actions"><button class="abtn gold" id="set2Pw">Change Password</button></div></div>';
+    '<div class="admin-actions"><button class="abtn gold" id="set2Pw">Change Password</button></div></div>' +
+    '<h3 style="margin:26px 0 10px">Reset Shop</h3><div class="admin-item">' +
+    '<p style="color:var(--muted);margin:0">Erase every panel edit — prices, badges, stock, photos, options, hidden and deleted products — and put the original 9-watch catalog back on the server, live for every customer. Products added from this panel are removed. Orders, reviews and settings are not touched.</p>' +
+    '<p id="reset-msg" style="margin:8px 0 0"></p>' +
+    '<div class="admin-actions"><button class="abtn danger" id="adminResetBtn">Reset Shop to Original Catalog</button></div></div>';
 }
 function wireAdminSettings(){
   document.getElementById("set2Save").addEventListener("click", function(){
@@ -1772,6 +1911,77 @@ function wireAdminSettings(){
     TimeGoldServer.adminChangePassword(cur, nw).then(function(r){
       if (r && r.ok === true){ msg.style.color = "var(--green)"; msg.textContent = "Password changed. Other panel sessions were signed out."; document.getElementById("set2-cur").value = ""; document.getElementById("set2-new").value = ""; }
       else { msg.style.color = "var(--red)"; msg.textContent = "Could not change the password. Check the current password and try again."; }
+    });
+  });
+  var resetBtn = document.getElementById("adminResetBtn");
+  if (resetBtn) resetBtn.addEventListener("click", function(){
+    if (!adminResetArm){
+      adminResetArm = true;
+      resetBtn.textContent = "Tap again — erase panel edits & restore original shop";
+      setTimeout(function(){
+        adminResetArm = false;
+        var b2 = document.getElementById("adminResetBtn");
+        if (b2) b2.textContent = "Reset Shop to Original Catalog";
+      }, 4000);
+      return;
+    }
+    adminResetArm = false;
+    doAdminReset();
+  });
+}
+function stockStateFor(n){ return n <= 0 ? "out" : (n <= 5 ? "low" : "in"); }
+/* Reset Shop to Original Catalog — server-only, like every panel edit:
+   panel-added products are deleted on the server, every original watch
+   is restored (or re-added if it was deleted), then the catalog is read
+   back and verified before the reset is confirmed here. */
+function doAdminReset(){
+  var msg = document.getElementById("reset-msg");
+  var btn = document.getElementById("adminResetBtn");
+  if (btn){ btn.disabled = true; btn.textContent = "Resetting…"; }
+  if (msg){ msg.style.color = "var(--muted)"; msg.textContent = "Restoring the original 9-watch catalog on the server…"; }
+  var builtinIds = BASE_PRODUCTS.map(function(p){ return toServerId(p.id); });
+  var rows = (adminCatalog || []).slice();
+  var chain = Promise.resolve();
+  rows.forEach(function(row){
+    if (builtinIds.indexOf(row.id) === -1){
+      chain = chain.then(function(){ return TimeGoldServer.adminDeleteProduct(row.id); });
+    }
+  });
+  BASE_PRODUCTS.forEach(function(base){
+    var sid = toServerId(base.id);
+    var exists = rows.some(function(r){ return r.id === sid; });
+    chain = chain.then(function(){
+      if (exists){
+        return TimeGoldServer.adminUpdateProduct(sid, {
+          pmin: base.price, pmax: base.was, badge: base.badge || "",
+          stock: stockStateFor(base.stock), stockCount: base.stock,
+          hidden: false, options: [], img: base.img
+        });
+      }
+      return TimeGoldServer.adminAddProduct({
+        id: sid, name: base.name, pmin: base.price, pmax: base.was,
+        stock: stockStateFor(base.stock), badge: base.badge || "",
+        cat: [CAT_TO_SERVER[base.cat] || "classic"], options: [],
+        flavor: base.specs, spec: base.specs, desc: base.desc,
+        specs: [["Movement", base.movement], ["Case", base.caseSize], ["Glass", base.glass], ["Water", base.water], ["Strap", base.strap]],
+        img: base.img, alt: base.alt, stockCount: base.stock,
+        rating: base.rating, reviewsCount: base.reviews, demoSample: false
+      });
+    });
+  });
+  chain.then(function(){
+    TimeGoldServer.adminGetCatalog().then(function(fresh){
+      adminCatalog = fresh || adminCatalog;
+      var ids = (fresh || []).map(function(r){ return r.id; });
+      var okAll = !!fresh && ids.length === builtinIds.length && builtinIds.every(function(id){ return ids.indexOf(id) !== -1; });
+      if (!okAll){
+        adminErr = "Reset finished but the catalog did not read back as the original 9 watches. Please check the product list and try again.";
+        renderAdminPanel();
+        return;
+      }
+      adminErr = "";
+      renderAdminPanel(); refreshStorefront();
+      toast("Shop reset — the original 9-watch catalog is live");
     });
   });
 }
@@ -1813,6 +2023,8 @@ function adminSaveProduct(id){
     stock: fieldVal2(id, "stock"),
     stockCount: countRaw.trim() === "" ? null : Math.max(0, parseInt(countRaw, 10) || 0)
   };
+  var newPhoto = editPhotoData[id] || "";
+  if (newPhoto) patch.img = newPhoto;
   TimeGoldServer.adminUpdateProduct(id, patch).then(function(updated){
     if (!updated){ adminErr = "Save failed — the server did not confirm the change, so nothing was changed. Please try again."; renderAdminPanel(); return; }
     TimeGoldServer.adminGetCatalog().then(function(rows){
@@ -1821,6 +2033,13 @@ function adminSaveProduct(id){
       (rows || []).forEach(function(r){ if (r.id === id) back = r; });
       if (!back || back.pmin !== patch.pmin || back.pmax !== patch.pmax || back.stock !== patch.stock){
         adminErr = "The server answered but the new values did not read back. Please check the product list and try again."; renderAdminPanel(); return;
+      }
+      if (newPhoto){
+        var backDoc = back.doc || {};
+        if (typeof backDoc.img !== "string" || !backDoc.img){
+          adminErr = "The server answered but the new photo did not read back. Please check the product and try again."; renderAdminPanel(); return;
+        }
+        delete editPhotoData[id];
       }
       renderAdminPanel(); refreshStorefront();
       toast("Saved — live on the store");
@@ -1856,6 +2075,14 @@ function slugify(name){
   var base = String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   return base || "product";
 }
+function onNpPick(val){
+  if (!val) return;
+  npPhotoData = val;
+  var prev = document.getElementById("np-preview");
+  if (prev) prev.innerHTML = '<img src="' + esc(val) + '" alt="Picked store photo preview" style="max-width:160px;border-radius:10px;margin-top:10px" />';
+  var msg = document.getElementById("np-msg");
+  if (msg) msg.textContent = "";
+}
 function onNpPhoto(file){
   if (!file) return;
   var url = URL.createObjectURL(file);
@@ -1869,24 +2096,48 @@ function onNpPhoto(file){
     if (!ctx){ document.getElementById("np-msg").textContent = "Canvas is not available in this browser."; return; }
     ctx.drawImage(img, 0, 0, w, h);
     npPhotoData = canvas.toDataURL("image/jpeg", 0.82);
+    var pick = document.getElementById("np-pick");
+    if (pick) pick.value = "";
     document.getElementById("np-preview").innerHTML = '<img src="' + npPhotoData + '" alt="New product photo preview" style="max-width:160px;border-radius:10px;margin-top:10px" />';
     document.getElementById("np-msg").textContent = "";
   };
   img.onerror = function(){ URL.revokeObjectURL(url); document.getElementById("np-msg").textContent = "That photo could not be read."; };
   img.src = url;
 }
+function onEditPhoto(id, file){
+  if (!id || !file) return;
+  var msgEl = document.getElementById("ep-msg-" + id);
+  var prevEl = document.getElementById("ep-preview-" + id);
+  var url = URL.createObjectURL(file);
+  var img = new Image();
+  img.onload = function(){
+    URL.revokeObjectURL(url);
+    var scale = Math.min(1, 900 / Math.max(img.width, img.height));
+    var w = Math.max(1, Math.round(img.width * scale)), h = Math.max(1, Math.round(img.height * scale));
+    var canvas = document.createElement("canvas"); canvas.width = w; canvas.height = h;
+    var ctx = canvas.getContext("2d");
+    if (!ctx){ if (msgEl) msgEl.textContent = "Canvas is not available in this browser."; return; }
+    ctx.drawImage(img, 0, 0, w, h);
+    editPhotoData[id] = canvas.toDataURL("image/jpeg", 0.82);
+    if (prevEl) prevEl.innerHTML = '<img src="' + editPhotoData[id] + '" alt="New photo preview" style="max-width:140px;border-radius:10px;margin-top:10px" /><p style="color:var(--gold);font-size:.88rem;margin:6px 0 0">New photo ready — tap Save to make it live on the store.</p>';
+    if (msgEl) msgEl.textContent = "";
+  };
+  img.onerror = function(){ URL.revokeObjectURL(url); if (msgEl) msgEl.textContent = "That photo could not be read."; };
+  img.src = url;
+}
 function adminPublish(){
   var msg = document.getElementById("np-msg");
   var name = document.getElementById("np-name").value.trim();
-  var price = parseInt(document.getElementById("np-price").value, 10) || 0;
-  if (!name || price <= 0){ msg.textContent = "Give the product a name and a price first."; return; }
+  var priceRaw = document.getElementById("np-price").value.trim();
+  var price = priceRaw === "" ? null : Math.max(0, parseInt(priceRaw, 10) || 0);
+  if (!name){ msg.textContent = "Give the product a name first. The price can stay blank — it will show as Price on WhatsApp."; return; }
   var id = slugify(name);
   if ((adminCatalog || []).some(function(r){ return r.id === id; })) id = id + "-" + Date.now().toString(36);
   var countRaw = document.getElementById("np-count").value;
   var product = {
     id: id, name: name,
     pmin: price,
-    pmax: document.getElementById("np-was").value.trim() === "" ? null : Math.max(0, parseInt(document.getElementById("np-was").value, 10) || 0),
+    pmax: (price == null || document.getElementById("np-was").value.trim() === "") ? null : Math.max(0, parseInt(document.getElementById("np-was").value, 10) || 0),
     stock: document.getElementById("np-stockstate").value,
     badge: document.getElementById("np-badge").value.trim().toUpperCase(),
     cat: [CAT_TO_SERVER[document.getElementById("np-cat").value] || "classic"],
@@ -1929,7 +2180,7 @@ function adminSaveOrder(id){
 
 /* ============ EVENTS ============ */
 document.addEventListener("click", function(e){
-  var t = e.target.closest("[data-add],[data-wa],[data-qv],[data-wish],[data-cmp],[data-revtoggle],[data-cat],[data-bundle],[data-qty],[data-remove],[data-close],[data-atab],[data-aprod-save],[data-aprod-hide],[data-aprod-del],[data-aorder-save]");
+  var t = e.target.closest("[data-add],[data-wa],[data-qv],[data-wish],[data-cmp],[data-revtoggle],[data-cat],[data-bundle],[data-qty],[data-remove],[data-close],[data-atab],[data-aprod-save],[data-aprod-hide],[data-aprod-del],[data-aorder-save],[data-voos],[data-vdel]");
   if (!t) return;
   if (t.hasAttribute("data-add")) addToCart(t.getAttribute("data-add"));
   else if (t.hasAttribute("data-wa")){ var p = findProduct(t.getAttribute("data-wa")); if (p) waOrderSingle(p); }
@@ -1952,6 +2203,8 @@ document.addEventListener("click", function(e){
   else if (t.hasAttribute("data-aprod-hide")) adminToggleHidden(t.getAttribute("data-aprod-hide"));
   else if (t.hasAttribute("data-aprod-del")) adminDelete(t.getAttribute("data-aprod-del"));
   else if (t.hasAttribute("data-aorder-save")) adminSaveOrder(t.getAttribute("data-aorder-save"));
+  else if (t.hasAttribute("data-voos")) adminVariantToggle(t.getAttribute("data-voos"), t.getAttribute("data-vname"));
+  else if (t.hasAttribute("data-vdel")) adminVariantDelete(t.getAttribute("data-vdel"), t.getAttribute("data-vname"));
 });
 document.addEventListener("submit", function(e){
   var f = e.target.closest("[data-revform]");
